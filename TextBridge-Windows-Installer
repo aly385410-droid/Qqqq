@@ -1,0 +1,47 @@
+name: Build Windows Installer
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Prepare project
+        shell: bash
+        run: |
+          python -c "import zipfile; zipfile.ZipFile('text-bridge.zip').extractall('src')"
+          flutter create --org com.mousa --project-name lens_bridge --platforms=windows app
+          rm -rf app/test app/lib/main.dart
+          cp -r src/lib/. app/lib/
+          cp src/pubspec.yaml app/pubspec.yaml
+          cp -r src/assets app/assets
+          cp -r src/installer app/installer
+          sed -i 's/L"lens_bridge"/L"Text Bridge"/' app/windows/runner/main.cpp
+
+      - name: Build Windows app
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build windows --release
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" app\installer\setup.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TextBridge-Windows-Installer
+          path: app/installer/output/TextBridge-Setup.exe
